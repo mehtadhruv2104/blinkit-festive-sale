@@ -1,0 +1,90 @@
+x-app: &app
+  build: .
+  image: flashsale:latest
+  restart: unless-stopped
+  volumes: [logs:/logs]
+  depends_on:
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+
+x-env: &env
+  DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:?run deploy/init-env.sh}@postgres:5432/blinkit?sslmode=disable
+  REDIS_ADDR: redis:6379
+  AUTH_SECRET: ${AUTH_SECRET:?run deploy/init-env.sh}
+  INTERNAL_TOKEN: ${INTERNAL_TOKEN:?run deploy/init-env.sh}
+  LOG_DIR: /logs
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    command: postgres -c max_connections=200 -c shared_buffers=512MB
+    environment: {POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}", POSTGRES_DB: blinkit}
+    volumes: [pg:/var/lib/postgresql/data]
+    healthcheck: {test: [CMD-SHELL, pg_isready -U postgres -d blinkit], interval: 2s, retries: 30}
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes: [redis:/data]
+    healthcheck: {test: [CMD, redis-cli, ping], interval: 2s, retries: 30}
+
+  gateway:
+    <<: *app
+    command: gateway
+    ports: ["${HTTP_PORT:-80}:8080"]
+    ulimits: {nofile: 65536}
+    environment:
+      <<: *env
+      CATALOG_URL: http://catalog:8081
+      INVENTORY_URL: http://inventory:8082
+      CHECKOUT_URL: http://checkout:8083
+  catalog:
+    <<: *app
+    command: catalog
+    environment: *env
+  inventory:
+    <<: *app
+    command: inventory
+    environment:
+      <<: *env
+      EVAL_ENABLED: ${EVAL_ENABLED:-true}
+  checkout:
+    <<: *app
+    command: checkout
+    environment:
+      <<: *env
+      INVENTORY_URL: http://inventory:8082
+      WEBHOOK_URL: http://gateway:8080/api/payments/webhook
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-whsec_aiopen_r2_test}
+  worker:
+    <<: *app
+    command: worker
+    environment: *env
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    volumes: ["./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+  grafana:
+    image: grafana/grafana:12.1.0
+    restart: unless-stopped
+    ports: ["3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?run deploy/init-env.sh}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+  ops:
+    build: .
+    image: flashsale:latest
+    profiles: [tools]
+    command: opsmcp
+    volumes: [logs:/logs]
+    environment: {LOG_DIR: /logs, PROM_URL: "http://prometheus:9090", OPS_TZ: Asia/Kolkata}
+
+volumes: {pg: {}, redis: {}, logs: {}}

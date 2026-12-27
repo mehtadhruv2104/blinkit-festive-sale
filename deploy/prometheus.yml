@@ -1,0 +1,5 @@
+global: {scrape_interval: 5s}
+scrape_configs:
+  - job_name: flashsale
+    static_configs:
+      - targets: [gateway:8080, catalog:8081, inventory:8082, checkout:8083, worker:8084]
