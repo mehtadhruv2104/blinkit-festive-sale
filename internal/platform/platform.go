@@ -92,7 +92,11 @@ func Postgres(ctx context.Context, schema string) (*pgxpool.Pool, error) {
 			return nil, err
 		}
 		slog.Warn("waiting for postgres", "error", err.Error())
-		time.Sleep(time.Second)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(time.Second):
+		}
 	}
 }
 
@@ -114,6 +118,17 @@ func migrate(ctx context.Context, pool *pgxpool.Pool, schema string) error {
 	return tx.Commit(ctx)
 }
 
+// Redis uses REDIS_URL (with password) when set, as managed hosts provide, else REDIS_ADDR.
 func Redis() *redis.Client {
-	return redis.NewClient(&redis.Options{Addr: Env("REDIS_ADDR", "localhost:6379"), PoolSize: EnvInt("REDIS_POOL", 100)})
+	opts := &redis.Options{Addr: Env("REDIS_ADDR", "localhost:6379")}
+	if u := os.Getenv("REDIS_URL"); u != "" {
+		parsed, err := redis.ParseURL(u)
+		if err != nil {
+			slog.Error("invalid REDIS_URL") // the URL holds a password, so it is not logged
+			os.Exit(1)
+		}
+		opts = parsed
+	}
+	opts.PoolSize = EnvInt("REDIS_POOL", 100)
+	return redis.NewClient(opts)
 }
