@@ -3,3 +3,5 @@
 logs
 bin
 dump.rdb
+node_modules
+.railway

@@ -18,14 +18,12 @@ The demo page is at `/`, Grafana at `:3000`. First start seeds 500 stores x 20 p
 
 ## Deploy on Railway
 
-Add PostgreSQL and Redis, then this repository as a service with these variables, and generate a domain:
+[`.railway/railway.ts`](.railway/railway.ts) declares Postgres, Redis and the app (Railway Infrastructure as Code).
 
-```
-DATABASE_URL=${{Postgres.DATABASE_URL}}
-REDIS_URL=${{Redis.REDIS_URL}}
-INTERNAL_TOKEN=<a long random string>
-AUTH_SECRET=<another long random string>
-```
+1. Create an empty Railway project and a project token for it.
+2. Add the token as the GitHub Actions secret `RAILWAY_TOKEN`.
+3. Run the **railway config** workflow: `plan`, then `apply`.
+4. In the `app` service, generate a domain on port 8080.
 
 The image starts all five services as separate processes (`deploy/start.sh`). Grafana and Prometheus
 are only in the Compose setup. The incident report is at
