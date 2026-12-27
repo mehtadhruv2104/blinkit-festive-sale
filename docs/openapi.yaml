@@ -1,0 +1,113 @@
+openapi: 3.0.3
+info: {title: Blinkit Flash Sale API, version: "1.0"}
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer}
+  schemas:
+    Item:
+      type: object
+      required: [store_id, product_id]
+      properties: {store_id: {type: string}, product_id: {type: string}}
+    Order:
+      type: object
+      properties:
+        id: {type: string}
+        reservation_id: {type: string}
+        status: {type: string, enum: [PENDING_PAYMENT, PAID, CONFIRMED, CANCELLED, REFUNDED]}
+        created_at: {type: string, format: date-time}
+paths:
+  /api/stores/{storeId}/products:
+    get:
+      summary: Products and availability from the read model
+      parameters: [{name: storeId, in: path, required: true, schema: {type: string}}]
+      responses: {"200": {description: Product list}, "404": {description: Unknown store}, "429": {description: Shed, retry after Retry-After}}
+  /api/stores/{storeId}/restock-suggestions:
+    get:
+      summary: Restock quantities from recent sales velocity
+      parameters:
+        - {name: storeId, in: path, required: true, schema: {type: string}}
+        - {name: window_minutes, in: query, schema: {type: integer, default: 15}}
+      responses: {"200": {description: Suggestions}}
+  /api/cart/reserve:
+    post:
+      security: [{bearer: []}]
+      summary: Hold stock with a TTL
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/Item"
+                - {type: object, required: [qty], properties: {qty: {type: integer, minimum: 1}}}
+      responses:
+        "201": {description: "reservation_id and expires_at"}
+        "401": {description: Bad token}
+        "409": {description: Sold out}
+        "429": {description: Load shed or waiting room, retry after Retry-After}
+  /api/checkout:
+    post:
+      security: [{bearer: []}]
+      summary: Start the checkout saga
+      parameters: [{name: Idempotency-Key, in: header, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, required: [reservation_id], properties: {reservation_id: {type: string}}}
+      responses:
+        "201": {description: Order created, content: {application/json: {schema: {$ref: "#/components/schemas/Order"}}}}
+        "200": {description: Replay of the same key, returns the existing order}
+        "409": {description: Reservation expired, not yours, or already ordered}
+        "422": {description: Key reused for a different reservation}
+        "503": {description: Retry with the same key}
+  /api/orders/{id}:
+    get:
+      security: [{bearer: []}]
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses:
+        "200": {description: Order, content: {application/json: {schema: {$ref: "#/components/schemas/Order"}}}}
+        "404": {description: Not found}
+  /api/payments/webhook:
+    post:
+      summary: Signed payment result
+      parameters:
+        - {name: X-Signature, in: header, required: true, schema: {type: string}, description: "t=<unix>,v1=<hex HMAC-SHA256(secret, '<t>.<raw body>')>"}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [order_id, status]
+              properties:
+                event_id: {type: string}
+                order_id: {type: string}
+                status: {type: string, enum: [succeeded, failed]}
+      responses: {"200": {description: Applied or duplicate}, "401": {description: Bad signature}, "404": {description: Unknown order}}
+  /api/queue/join:
+    post:
+      security: [{bearer: []}]
+      summary: Join the waiting room for a flash item
+      requestBody: {content: {application/json: {schema: {$ref: "#/components/schemas/Item"}}}}
+      responses: {"200": {description: "admitted, position, opens_at"}}
+  /api/admin/flash:
+    post:
+      summary: Turn the waiting room on or off (X-Internal-Token)
+      parameters: [{name: X-Internal-Token, in: header, required: true, schema: {type: string}}]
+      responses: {"200": {description: Updated}, "403": {description: Forbidden}}
+  /api/eval/setup:
+    post:
+      summary: Test hook, only when EVAL_ENABLED=true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/Item"
+                - {type: object, properties: {stock: {type: integer}, users: {type: integer}}}
+      responses: {"200": {description: "users: [{id, token}]"}}
+  /api/eval/audit:
+    get:
+      summary: "Oversell check, only when EVAL_ENABLED=true"
+      parameters:
+        - {name: store_id, in: query, schema: {type: string}}
+        - {name: product_id, in: query, schema: {type: string}}
+      responses: {"200": {description: "initial, available, held, confirmed, oversell"}}
