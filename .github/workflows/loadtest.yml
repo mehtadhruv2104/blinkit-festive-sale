@@ -2,8 +2,8 @@ name: load test
 on:
   workflow_dispatch:
     inputs:
-      base: {description: "Deployment URL (https://...)", required: true}
-      rate: {description: "Iterations per second", default: "1000"}
+      base: {description: "Deployment URL only", default: "https://blinkit-festive-sale-production.up.railway.app"}
+      rate: {description: "Iterations per second", default: "500"}
       duration: {description: "Duration", default: "60s"}
 jobs:
   k6:

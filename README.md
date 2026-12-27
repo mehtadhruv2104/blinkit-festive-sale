@@ -66,11 +66,24 @@ Tools: `explain_errors`, `trace_request`, `query_metrics`. Every request carries
 
 ## Load test results
 
-Not yet measured on a deployment.
+k6 against the live deployment (Railway trial: all five services in one container, up to 1 GB RAM and shared
+vCPU), run from a GitHub Actions runner on 27 Dec 2026. `rate=500` iterations/s for 60 s, 20 hot products with
+500 units each, 40% catalog reads, the rest reserves with about 70% of holds checked out.
 
-A local smoke run (all services, Postgres, Redis and the load generator on one 2-CPU box; a custom Go
-generator with 2,000 concurrent workers for 20 s, 40% catalog reads and 60% reserves) sustained
-4,000 to 5,300 iterations/s over two runs, with p95 under 1 s and oversell 0. Most reserves were fast "sold out" answers.
-This is not the k6 result and should not be read as deployment capacity.
+| Metric | Result |
+|---|---|
+| HTTP requests | 36,500 (k6 average 562/s over the whole run) |
+| Failed requests | 0.00% |
+| Oversell (database audit of all 20 products) | **0** |
+| Iterations completed | 29,245 (755 dropped; about 450/s averaged over the run) |
+| Latency | median 146 ms, p90 679 ms, **p95 1.05 s**, max 3.86 s |
+
+The p95 just missed the script's 1 s target. Latency includes the internet round trip (minimum 91 ms).
+This deployment has not been shown to sustain 5,000 requests/s; see the scaling path in
+[architecture](docs/architecture.md).
+
+Reproduce from the Actions tab (**load test** workflow) or with `k6 run loadtest/sale.js`.
+A local run on one 2-CPU box with a custom Go generator reached about 4,000 to 5,300 iterations/s with
+oversell 0; it is not comparable to the deployment figures.
 
 Built with AI assistance.
