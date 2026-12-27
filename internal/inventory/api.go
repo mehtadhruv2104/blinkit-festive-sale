@@ -33,6 +33,7 @@ func (s *Service) Routes() *http.ServeMux {
 	m.HandleFunc("POST /api/cart/reserve", s.reserve)
 	m.HandleFunc("POST /api/eval/setup", s.setup)
 	m.HandleFunc("GET /api/eval/audit", s.audit)
+	m.HandleFunc("GET /api/stores/{storeId}/restock-suggestions", s.restock)
 	m.HandleFunc("POST /internal/reservations/{id}/pay", s.internal(s.pay))
 	m.HandleFunc("POST /internal/reservations/{id}/confirm", s.internal(s.confirm))
 	m.HandleFunc("POST /internal/reservations/{id}/release", s.internal(s.release))

@@ -1,0 +1,41 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flash sale load demo</title>
+<style>
+ body{font:16px/1.5 system-ui,sans-serif;max-width:560px;margin:auto;padding:16px}
+ button,input{font:inherit;padding:10px;margin:4px 0} button{width:100%}
+ pre{background:#f2f2f2;padding:12px;white-space:pre-wrap;color:#111}
+</style>
+<h1>Flash sale demo</h1>
+<p>Seeds one item, then sends many buyers at it at once and reads the audit from the database.</p>
+<label>Stock <input id="stock" type="number" value="5" min="1"></label>
+<label>Buyers <input id="buyers" type="number" value="500" min="1" max="2000"></label>
+<button id="go">Run the sale</button>
+<pre id="out">Ready.</pre>
+<script>
+const $ = id => document.getElementById(id);
+const post = (url, body, headers = {}) =>
+  fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json', ...headers}, body: JSON.stringify(body)});
+$('go').onclick = async () => {
+  $('go').disabled = true;
+  try {
+    const item = {store_id: 'demo', product_id: 'p1'};
+    $('out').textContent = 'Seeding...';
+    const setup = await post('/api/eval/setup', {...item, stock: +$('stock').value, users: +$('buyers').value});
+    if (!setup.ok) throw new Error('setup is disabled or failed (' + setup.status + ')');
+    const {users} = await setup.json();
+    $('out').textContent = 'Buying...';
+    const counts = {}, start = performance.now();
+    await Promise.all(users.map(async u => {
+      const r = await post('/api/cart/reserve', {...item, qty: 1}, {Authorization: 'Bearer ' + u.token}).catch(() => ({status: 'network'}));
+      counts[r.status] = (counts[r.status] || 0) + 1;
+    }));
+    const ms = Math.round(performance.now() - start);
+    const a = await (await fetch('/api/eval/audit?store_id=demo&product_id=p1')).json();
+    $('out').textContent = `Reserved (201): ${counts[201] || 0}\nSold out (409): ${counts[409] || 0}\nShed (429): ${counts[429] || 0}\n` +
+      `Other: ${Object.entries(counts).filter(([k]) => !['201','409','429'].includes(k)).map(([k, v]) => k + '×' + v).join(' ') || 0}\n` +
+      `Took ${ms} ms in this browser\n\nDatabase audit: initial ${a.initial}, available ${a.available}, held ${a.held}, confirmed ${a.confirmed}\nOversell: ${a.oversell}`;
+  } catch (e) { $('out').textContent = String(e); }
+  $('go').disabled = false;
+};
+</script>
