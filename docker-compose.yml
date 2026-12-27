@@ -57,6 +57,10 @@ services:
       INVENTORY_URL: http://inventory:8082
       WEBHOOK_URL: http://gateway:8080/api/payments/webhook
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:-whsec_aiopen_r2_test}
+      MOCK_PAYMENTS: ${MOCK_PAYMENTS:-true}
+      MOCK_DELAY_MIN: ${MOCK_DELAY_MIN:-5s}
+      MOCK_DELAY_MAX: ${MOCK_DELAY_MAX:-10s}
+      MOCK_FAILURE_RATE: ${MOCK_FAILURE_RATE:-0.05}
   worker:
     <<: *app
     command: worker

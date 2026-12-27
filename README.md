@@ -51,4 +51,9 @@ Tools: `explain_errors`, `trace_request`, `query_metrics`. Every request carries
 
 Not yet measured on a deployment.
 
+A local smoke run (all services, Postgres, Redis and the load generator on one 2-CPU box; a custom Go
+generator with 2,000 concurrent workers for 20 s, 40% catalog reads and 60% reserves) sustained
+4,000 to 5,300 iterations/s over two runs, with p95 under 1 s and oversell 0. Most reserves were fast "sold out" answers.
+This is not the k6 result and should not be read as deployment capacity.
+
 Built with AI assistance.
