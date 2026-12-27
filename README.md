@@ -16,6 +16,10 @@ The demo page is at `/`, Grafana at `:3000`. First start seeds 500 stores x 20 p
 `EVAL_ENABLED` defaults to `true` for the automated tests. It lets anyone reset stock, so set it to
 `false` in `.env` outside evaluation.
 
+## Live deployment
+
+https://blinkit-festive-sale-production.up.railway.app, with a live dashboard at `/dashboard`.
+
 ## Deploy on Railway
 
 [`.railway/railway.ts`](.railway/railway.ts) declares Postgres, Redis and the app (Railway Infrastructure as Code).
@@ -26,7 +30,7 @@ The demo page is at `/`, Grafana at `:3000`. First start seeds 500 stores x 20 p
 4. In the `app` service, generate a domain on port 8080.
 
 The image starts all five services as separate processes (`deploy/start.sh`). Grafana and Prometheus
-are only in the Compose setup. The incident report is at
+are only in the Compose setup; here `/dashboard` shows rate, errors and p95 per service. The incident report is at
 `GET /api/ops/explain?time=20:03` with the `X-Internal-Token` header.
 
 ## Services

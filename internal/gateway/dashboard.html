@@ -1,0 +1,68 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flash sale dashboard</title>
+<style>
+ body{font:15px/1.5 system-ui,sans-serif;max-width:640px;margin:auto;padding:16px;color:#111;background:#fff}
+ table{width:100%;border-collapse:collapse;margin-bottom:24px} td,th{padding:6px 4px;border-bottom:1px solid #ddd;text-align:right}
+ td:first-child,th:first-child{text-align:left}
+</style>
+<h1>Live dashboard</h1>
+<p id="state">Loading...</p>
+<h2>Requests (RED)</h2>
+<table><thead><tr><th>Service</th><th>Req/s</th><th>5xx/s</th><th>p95</th><th>Total</th></tr></thead><tbody id="red"></tbody></table>
+<h2>Business counters</h2>
+<table><tbody id="biz"></tbody></table>
+<p>Rates and p95 cover the last refresh interval. p95 is the upper bound of its histogram bucket.</p>
+<script>
+let prev, prevAt;
+function parse(text) {
+  const red = {}, biz = {};
+  for (const line of text.split('\n')) {
+    if (!line || line[0] === '#') continue;
+    const value = Number(line.slice(line.lastIndexOf(' ') + 1));
+    const service = (line.match(/service="([^"]+)"/) || [])[1];
+    if (!service) { biz[line.slice(0, line.lastIndexOf(' '))] = value; continue; }
+    const s = red[service] ||= {count: 0, errors: 0, buckets: {}};
+    const status = (line.match(/status="(\d+)"/) || [])[1];
+    if (line.startsWith('http_request_duration_seconds_count')) {
+      s.count += value;
+      if (status >= '500') s.errors += value;
+    }
+    const le = (line.match(/le="([^"]+)"/) || [])[1];
+    if (le) s.buckets[le] = (s.buckets[le] || 0) + value;
+  }
+  return {red, biz};
+}
+function p95(now, before) {
+  const total = (now.buckets['+Inf'] || 0) - (before.buckets['+Inf'] || 0);
+  if (total <= 0) return '-';
+  const bounds = Object.keys(now.buckets).filter(k => k !== '+Inf').sort((a, b) => a - b);
+  for (const le of bounds)
+    if (now.buckets[le] - (before.buckets[le] || 0) >= total * 0.95) return '≤' + le * 1000 + ' ms';
+  return '>5 s';
+}
+function row(cells) {
+  const tr = document.createElement('tr');
+  for (const c of cells) { const td = document.createElement('td'); td.textContent = c; tr.append(td); }
+  return tr;
+}
+async function tick() {
+  try {
+    const res = await fetch('/api/ops/metrics');
+    if (!res.ok) throw new Error(res.status);
+    const now = parse(await res.text()), at = Date.now(), secs = prevAt ? (at - prevAt) / 1000 : 0;
+    document.getElementById('red').replaceChildren(...Object.keys(now.red).sort().map(name => {
+      const n = now.red[name], b = prev?.red[name] || {count: 0, errors: 0, buckets: {}};
+      const rate = v => secs ? Math.max(0, v / secs).toFixed(1) : '-';
+      return row([name, rate(n.count - b.count), rate(n.errors - b.errors), p95(n, b), n.count]);
+    }));
+    document.getElementById('biz').replaceChildren(...Object.keys(now.biz).sort().map(k => row([k, now.biz[k]])));
+    document.getElementById('state').textContent = 'Updated ' + new Date().toLocaleTimeString();
+    prev = now; prevAt = at;
+  } catch (e) {
+    document.getElementById('state').textContent = 'Metrics unavailable: ' + e.message;
+  }
+  setTimeout(tick, 3000);
+}
+tick();
+</script>

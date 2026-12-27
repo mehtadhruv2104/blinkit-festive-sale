@@ -79,6 +79,11 @@ func (g *Gateway) Handler(ctx context.Context) http.Handler {
 	m.HandleFunc("POST /api/queue/join", g.joinQueue)
 	m.HandleFunc("POST /api/admin/flash", g.setFlash)
 	m.HandleFunc("GET /api/ops/explain", g.explain)
+	m.HandleFunc("GET /api/ops/metrics", g.allMetrics)
+	m.HandleFunc("GET /dashboard", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(dashboard)
+	})
 	m.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(demo)
